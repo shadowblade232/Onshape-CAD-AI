@@ -30,6 +30,9 @@ class TestListTools:
         tool_names = [tool.name for tool in tools]
 
         assert "create_sketch_rectangle" in tool_names
+        assert "create_sketch_polygon" in tool_names
+        assert "create_sketch_slot" in tool_names
+        assert "create_sketch_arc" in tool_names
 
     @pytest.mark.asyncio
     async def test_list_tools_includes_extrude_tool(self):
@@ -38,6 +41,19 @@ class TestListTools:
         tool_names = [tool.name for tool in tools]
 
         assert "create_extrude" in tool_names
+        assert "create_revolve" in tool_names
+
+    @pytest.mark.asyncio
+    async def test_list_tools_includes_core_cad_features(self):
+        """Test that core CAD feature tools are included."""
+        tools = await list_tools()
+        tool_names = [tool.name for tool in tools]
+
+        assert "create_chamfer" in tool_names
+        assert "create_shell" in tool_names
+        assert "create_mirror" in tool_names
+        assert "create_linear_pattern" in tool_names
+        assert "create_circular_pattern" in tool_names
 
     @pytest.mark.asyncio
     async def test_list_tools_includes_thicken_tool(self):
@@ -500,6 +516,7 @@ class TestDocumentOperations:
     async def test_list_documents_success(self, mock_document_manager):
         """Test successful document listing."""
         from datetime import datetime
+
         mock_docs = [
             DocumentInfo(
                 id="doc1",
@@ -550,6 +567,7 @@ class TestDocumentOperations:
     async def test_search_documents_success(self, mock_document_manager):
         """Test successful document search."""
         from datetime import datetime
+
         mock_docs = [
             DocumentInfo(
                 id="doc1",
@@ -573,6 +591,7 @@ class TestDocumentOperations:
     async def test_get_document_success(self, mock_document_manager):
         """Test successful document retrieval."""
         from datetime import datetime
+
         mock_doc = DocumentInfo(
             id="doc123",
             name="Test Document",
@@ -594,6 +613,7 @@ class TestDocumentOperations:
     async def test_get_document_summary_success(self, mock_document_manager):
         """Test successful document summary retrieval."""
         from datetime import datetime
+
         # get_document_summary returns a structured dict with document and workspace details
         mock_summary = {
             "document": DocumentInfo(
