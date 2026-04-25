@@ -21,6 +21,16 @@ from .builders.stepped_extrude import SteppedExtrudeBuilder
 from .builders.thicken import ThickenBuilder, ThickenType
 from .builders.fillet import FilletBuilder, FilletType
 from .builders.gear import GearBuilder
+from .builders.core_features import (
+    ChamferBuilder,
+    CircularPatternBuilder,
+    LinearPatternBuilder,
+    MirrorBuilder,
+    NewBodyOperationType,
+    PatternType,
+    RevolveBuilder,
+    ShellBuilder,
+)
 
 # Configure loguru to output to stderr
 logger.remove()  # Remove default handler
@@ -73,7 +83,14 @@ async def list_tools() -> list[Tool]:
                             "properties": {
                                 "type": {
                                     "type": "string",
-                                    "enum": ["line", "circle", "rectangle"],
+                                    "enum": [
+                                        "line",
+                                        "circle",
+                                        "rectangle",
+                                        "polygon",
+                                        "slot",
+                                        "arc",
+                                    ],
                                     "description": "Type of entity",
                                 },
                                 "start": {
@@ -99,7 +116,7 @@ async def list_tools() -> list[Tool]:
                                 },
                                 "radius": {
                                     "type": "number",
-                                    "description": "For circle: radius in inches",
+                                    "description": "For circle, polygon, or slot: radius in inches",
                                 },
                                 "corner1": {
                                     "type": "array",
@@ -119,6 +136,32 @@ async def list_tools() -> list[Tool]:
                                     "type": "boolean",
                                     "description": "Whether this is a construction entity",
                                     "default": False,
+                                },
+                                "sides": {
+                                    "type": "integer",
+                                    "description": "For polygon: number of sides",
+                                },
+                                "rotationDegrees": {
+                                    "type": "number",
+                                    "description": "For polygon: rotation of first vertex",
+                                },
+                                "center1": {
+                                    "type": "array",
+                                    "items": {"type": "number"},
+                                    "minItems": 2,
+                                    "maxItems": 2,
+                                    "description": "For slot: first center point [x, y] in inches",
+                                },
+                                "center2": {
+                                    "type": "array",
+                                    "items": {"type": "number"},
+                                    "minItems": 2,
+                                    "maxItems": 2,
+                                    "description": "For slot: second center point [x, y] in inches",
+                                },
+                                "clockwise": {
+                                    "type": "boolean",
+                                    "description": "For arc: whether arc travels clockwise",
                                 },
                             },
                             "required": ["type"],
@@ -247,6 +290,147 @@ async def list_tools() -> list[Tool]:
                     },
                 },
                 "required": ["documentId", "workspaceId", "elementId", "center", "radius"],
+            },
+        ),
+        Tool(
+            name="create_sketch_polygon",
+            description="Create a regular polygon sketch profile",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "documentId": {"type": "string", "description": "Document ID"},
+                    "workspaceId": {"type": "string", "description": "Workspace ID"},
+                    "elementId": {"type": "string", "description": "Part Studio element ID"},
+                    "name": {"type": "string", "description": "Sketch name", "default": "Polygon"},
+                    "plane": {
+                        "type": "string",
+                        "enum": ["Front", "Top", "Right"],
+                        "description": "Sketch plane",
+                        "default": "Front",
+                    },
+                    "center": {
+                        "type": "array",
+                        "items": {"type": "number"},
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "description": "Polygon center [x, y] in inches",
+                    },
+                    "radius": {"type": "number", "description": "Circumradius in inches"},
+                    "sides": {
+                        "type": "integer",
+                        "minimum": 3,
+                        "description": "Number of polygon sides",
+                    },
+                    "rotationDegrees": {
+                        "type": "number",
+                        "description": "Rotation of first vertex in degrees",
+                        "default": 0.0,
+                    },
+                    "isConstruction": {
+                        "type": "boolean",
+                        "description": "Whether polygon edges are construction geometry",
+                        "default": False,
+                    },
+                },
+                "required": ["documentId", "workspaceId", "elementId", "center", "radius", "sides"],
+            },
+        ),
+        Tool(
+            name="create_sketch_slot",
+            description="Create a straight slot sketch profile from two center points and a radius",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "documentId": {"type": "string", "description": "Document ID"},
+                    "workspaceId": {"type": "string", "description": "Workspace ID"},
+                    "elementId": {"type": "string", "description": "Part Studio element ID"},
+                    "name": {"type": "string", "description": "Sketch name", "default": "Slot"},
+                    "plane": {
+                        "type": "string",
+                        "enum": ["Front", "Top", "Right"],
+                        "description": "Sketch plane",
+                        "default": "Front",
+                    },
+                    "center1": {
+                        "type": "array",
+                        "items": {"type": "number"},
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "description": "First slot center [x, y] in inches",
+                    },
+                    "center2": {
+                        "type": "array",
+                        "items": {"type": "number"},
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "description": "Second slot center [x, y] in inches",
+                    },
+                    "radius": {"type": "number", "description": "Slot end radius in inches"},
+                    "isConstruction": {
+                        "type": "boolean",
+                        "description": "Whether slot entities are construction geometry",
+                        "default": False,
+                    },
+                },
+                "required": [
+                    "documentId",
+                    "workspaceId",
+                    "elementId",
+                    "center1",
+                    "center2",
+                    "radius",
+                ],
+            },
+        ),
+        Tool(
+            name="create_sketch_arc",
+            description="Create a circular arc sketch entity",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "documentId": {"type": "string", "description": "Document ID"},
+                    "workspaceId": {"type": "string", "description": "Workspace ID"},
+                    "elementId": {"type": "string", "description": "Part Studio element ID"},
+                    "name": {"type": "string", "description": "Sketch name", "default": "Arc"},
+                    "plane": {
+                        "type": "string",
+                        "enum": ["Front", "Top", "Right"],
+                        "description": "Sketch plane",
+                        "default": "Front",
+                    },
+                    "center": {
+                        "type": "array",
+                        "items": {"type": "number"},
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "description": "Arc center [x, y] in inches",
+                    },
+                    "start": {
+                        "type": "array",
+                        "items": {"type": "number"},
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "description": "Arc start point [x, y] in inches",
+                    },
+                    "end": {
+                        "type": "array",
+                        "items": {"type": "number"},
+                        "minItems": 2,
+                        "maxItems": 2,
+                        "description": "Arc end point [x, y] in inches",
+                    },
+                    "clockwise": {
+                        "type": "boolean",
+                        "description": "Whether the arc travels clockwise from start to end",
+                        "default": False,
+                    },
+                    "isConstruction": {
+                        "type": "boolean",
+                        "description": "Whether this is a construction arc",
+                        "default": False,
+                    },
+                },
+                "required": ["documentId", "workspaceId", "elementId", "center", "start", "end"],
             },
         ),
         Tool(
@@ -460,6 +644,203 @@ async def list_tools() -> list[Tool]:
             },
         ),
         Tool(
+            name="create_chamfer",
+            description="Create an equal-distance chamfer on selected edges",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "documentId": {"type": "string", "description": "Document ID"},
+                    "workspaceId": {"type": "string", "description": "Workspace ID"},
+                    "elementId": {"type": "string", "description": "Part Studio element ID"},
+                    "name": {"type": "string", "description": "Chamfer name", "default": "Chamfer"},
+                    "edgeIds": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Edge deterministic IDs to chamfer",
+                    },
+                    "distance": {"type": "number", "description": "Chamfer distance in inches"},
+                },
+                "required": ["documentId", "workspaceId", "elementId", "edgeIds", "distance"],
+            },
+        ),
+        Tool(
+            name="create_shell",
+            description="Create a shell feature on selected faces or bodies",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "documentId": {"type": "string", "description": "Document ID"},
+                    "workspaceId": {"type": "string", "description": "Workspace ID"},
+                    "elementId": {"type": "string", "description": "Part Studio element ID"},
+                    "name": {"type": "string", "description": "Shell name", "default": "Shell"},
+                    "entityIds": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Face or body deterministic IDs to shell",
+                    },
+                    "thickness": {
+                        "type": "number",
+                        "description": "Shell wall thickness in inches",
+                    },
+                },
+                "required": ["documentId", "workspaceId", "elementId", "entityIds", "thickness"],
+            },
+        ),
+        Tool(
+            name="create_revolve",
+            description="Create a revolve feature from a sketch region around an axis",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "documentId": {"type": "string", "description": "Document ID"},
+                    "workspaceId": {"type": "string", "description": "Workspace ID"},
+                    "elementId": {"type": "string", "description": "Part Studio element ID"},
+                    "name": {"type": "string", "description": "Revolve name", "default": "Revolve"},
+                    "sketchFeatureId": {"type": "string", "description": "Sketch feature ID"},
+                    "axisId": {"type": "string", "description": "Axis deterministic ID"},
+                    "angleDegrees": {
+                        "type": "number",
+                        "description": "Revolve angle in degrees",
+                        "default": 360.0,
+                    },
+                    "operationType": {
+                        "type": "string",
+                        "enum": ["NEW", "ADD", "REMOVE", "INTERSECT"],
+                        "description": "Revolve operation type",
+                        "default": "NEW",
+                    },
+                },
+                "required": ["documentId", "workspaceId", "elementId", "sketchFeatureId", "axisId"],
+            },
+        ),
+        Tool(
+            name="create_mirror",
+            description="Mirror selected parts or faces about a plane",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "documentId": {"type": "string", "description": "Document ID"},
+                    "workspaceId": {"type": "string", "description": "Workspace ID"},
+                    "elementId": {"type": "string", "description": "Part Studio element ID"},
+                    "name": {"type": "string", "description": "Mirror name", "default": "Mirror"},
+                    "entityIds": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Part or face deterministic IDs to mirror",
+                    },
+                    "mirrorPlaneId": {
+                        "type": "string",
+                        "description": "Mirror plane deterministic ID",
+                    },
+                    "mirrorType": {
+                        "type": "string",
+                        "enum": ["PART", "FACE"],
+                        "description": "Type of entities to mirror",
+                        "default": "PART",
+                    },
+                },
+                "required": [
+                    "documentId",
+                    "workspaceId",
+                    "elementId",
+                    "entityIds",
+                    "mirrorPlaneId",
+                ],
+            },
+        ),
+        Tool(
+            name="create_linear_pattern",
+            description="Create a linear pattern of selected parts or faces",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "documentId": {"type": "string", "description": "Document ID"},
+                    "workspaceId": {"type": "string", "description": "Workspace ID"},
+                    "elementId": {"type": "string", "description": "Part Studio element ID"},
+                    "name": {
+                        "type": "string",
+                        "description": "Linear pattern name",
+                        "default": "Linear Pattern",
+                    },
+                    "entityIds": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Part or face deterministic IDs to pattern",
+                    },
+                    "directionId": {
+                        "type": "string",
+                        "description": "Direction edge/axis/plane ID",
+                    },
+                    "distance": {"type": "number", "description": "Pattern spacing in inches"},
+                    "instanceCount": {
+                        "type": "integer",
+                        "description": "Total number of instances",
+                    },
+                    "patternType": {
+                        "type": "string",
+                        "enum": ["PART", "FACE"],
+                        "description": "Type of entities to pattern",
+                        "default": "PART",
+                    },
+                },
+                "required": [
+                    "documentId",
+                    "workspaceId",
+                    "elementId",
+                    "entityIds",
+                    "directionId",
+                    "distance",
+                    "instanceCount",
+                ],
+            },
+        ),
+        Tool(
+            name="create_circular_pattern",
+            description="Create a circular pattern of selected parts or faces",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "documentId": {"type": "string", "description": "Document ID"},
+                    "workspaceId": {"type": "string", "description": "Workspace ID"},
+                    "elementId": {"type": "string", "description": "Part Studio element ID"},
+                    "name": {
+                        "type": "string",
+                        "description": "Circular pattern name",
+                        "default": "Circular Pattern",
+                    },
+                    "entityIds": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Part or face deterministic IDs to pattern",
+                    },
+                    "axisId": {"type": "string", "description": "Pattern axis deterministic ID"},
+                    "angleDegrees": {
+                        "type": "number",
+                        "description": "Total pattern angle in degrees",
+                        "default": 360.0,
+                    },
+                    "instanceCount": {
+                        "type": "integer",
+                        "description": "Total number of instances",
+                    },
+                    "patternType": {
+                        "type": "string",
+                        "enum": ["PART", "FACE"],
+                        "description": "Type of entities to pattern",
+                        "default": "PART",
+                    },
+                },
+                "required": [
+                    "documentId",
+                    "workspaceId",
+                    "elementId",
+                    "entityIds",
+                    "axisId",
+                    "instanceCount",
+                ],
+            },
+        ),
+        Tool(
             name="create_gear",
             description="Create a spur gear with specified number of teeth, module, and parameters",
             inputSchema={
@@ -511,7 +892,14 @@ async def list_tools() -> list[Tool]:
                         "default": "Front",
                     },
                 },
-                "required": ["documentId", "workspaceId", "elementId", "numTeeth", "module", "thickness"],
+                "required": [
+                    "documentId",
+                    "workspaceId",
+                    "elementId",
+                    "numTeeth",
+                    "module",
+                    "thickness",
+                ],
             },
         ),
         Tool(
@@ -737,6 +1125,29 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
                         corner1=tuple(entity["corner1"]),
                         corner2=tuple(entity["corner2"]),
                     )
+                elif entity_type == "polygon":
+                    sketch.add_polygon(
+                        center=tuple(entity["center"]),
+                        radius=entity["radius"],
+                        sides=entity["sides"],
+                        rotation_degrees=entity.get("rotationDegrees", 0.0),
+                        is_construction=entity.get("isConstruction", False),
+                    )
+                elif entity_type == "slot":
+                    sketch.add_slot(
+                        center1=tuple(entity["center1"]),
+                        center2=tuple(entity["center2"]),
+                        radius=entity["radius"],
+                        is_construction=entity.get("isConstruction", False),
+                    )
+                elif entity_type == "arc":
+                    sketch.add_arc(
+                        center=tuple(entity["center"]),
+                        start=tuple(entity["start"]),
+                        end=tuple(entity["end"]),
+                        clockwise=entity.get("clockwise", False),
+                        is_construction=entity.get("isConstruction", False),
+                    )
 
             # Add feature to Part Studio
             feature_data = sketch.build()
@@ -916,6 +1327,137 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
                 )
             ]
 
+    elif name == "create_sketch_polygon":
+        try:
+            plane_name = arguments.get("plane", "Front")
+            plane = SketchPlane[plane_name.upper()]
+            plane_id = await partstudio_manager.get_plane_id(
+                arguments["documentId"],
+                arguments["workspaceId"],
+                arguments["elementId"],
+                plane_name,
+            )
+
+            sketch = SketchBuilder(
+                name=arguments.get("name", "Polygon"), plane=plane, plane_id=plane_id
+            )
+            sketch.add_polygon(
+                center=tuple(arguments["center"]),
+                radius=arguments["radius"],
+                sides=arguments["sides"],
+                rotation_degrees=arguments.get("rotationDegrees", 0.0),
+                is_construction=arguments.get("isConstruction", False),
+            )
+
+            result = await partstudio_manager.add_feature(
+                arguments["documentId"],
+                arguments["workspaceId"],
+                arguments["elementId"],
+                sketch.build(),
+            )
+
+            feature_id = result.get("feature", {}).get("featureId", "unknown")
+            return [
+                TextContent(
+                    type="text",
+                    text=f"Created sketch '{arguments.get('name', 'Polygon')}' with {arguments['sides']}-sided polygon on {plane_name} plane. Feature ID: {feature_id}",
+                )
+            ]
+        except Exception as e:
+            return [
+                TextContent(
+                    type="text",
+                    text=f"Error creating sketch polygon: {str(e)}\n\nPlease check the document/workspace/element IDs and polygon parameters.",
+                )
+            ]
+
+    elif name == "create_sketch_slot":
+        try:
+            plane_name = arguments.get("plane", "Front")
+            plane = SketchPlane[plane_name.upper()]
+            plane_id = await partstudio_manager.get_plane_id(
+                arguments["documentId"],
+                arguments["workspaceId"],
+                arguments["elementId"],
+                plane_name,
+            )
+
+            sketch = SketchBuilder(
+                name=arguments.get("name", "Slot"), plane=plane, plane_id=plane_id
+            )
+            sketch.add_slot(
+                center1=tuple(arguments["center1"]),
+                center2=tuple(arguments["center2"]),
+                radius=arguments["radius"],
+                is_construction=arguments.get("isConstruction", False),
+            )
+
+            result = await partstudio_manager.add_feature(
+                arguments["documentId"],
+                arguments["workspaceId"],
+                arguments["elementId"],
+                sketch.build(),
+            )
+
+            feature_id = result.get("feature", {}).get("featureId", "unknown")
+            return [
+                TextContent(
+                    type="text",
+                    text=f"Created sketch '{arguments.get('name', 'Slot')}' with slot profile on {plane_name} plane. Feature ID: {feature_id}",
+                )
+            ]
+        except Exception as e:
+            return [
+                TextContent(
+                    type="text",
+                    text=f"Error creating sketch slot: {str(e)}\n\nPlease check the document/workspace/element IDs and slot parameters.",
+                )
+            ]
+
+    elif name == "create_sketch_arc":
+        try:
+            plane_name = arguments.get("plane", "Front")
+            plane = SketchPlane[plane_name.upper()]
+            plane_id = await partstudio_manager.get_plane_id(
+                arguments["documentId"],
+                arguments["workspaceId"],
+                arguments["elementId"],
+                plane_name,
+            )
+
+            sketch = SketchBuilder(
+                name=arguments.get("name", "Arc"), plane=plane, plane_id=plane_id
+            )
+            sketch.add_arc(
+                center=tuple(arguments["center"]),
+                start=tuple(arguments["start"]),
+                end=tuple(arguments["end"]),
+                clockwise=arguments.get("clockwise", False),
+                is_construction=arguments.get("isConstruction", False),
+            )
+
+            result = await partstudio_manager.add_feature(
+                arguments["documentId"],
+                arguments["workspaceId"],
+                arguments["elementId"],
+                sketch.build(),
+            )
+
+            feature_id = result.get("feature", {}).get("featureId", "unknown")
+            return [
+                TextContent(
+                    type="text",
+                    text=f"Created sketch '{arguments.get('name', 'Arc')}' with arc on {plane_name} plane. Feature ID: {feature_id}",
+                )
+            ]
+        except Exception as e:
+            return [
+                TextContent(
+                    type="text",
+                    text=f"Error creating sketch arc: {str(e)}\n\nPlease check the document/workspace/element IDs and arc points.",
+                )
+            ]
+
     elif name == "create_hole":
         try:
             # Build extrude with REMOVE operation
@@ -1025,9 +1567,7 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
 
             if not isinstance(result, dict) or "result" not in result:
                 return [
-                    TextContent(
-                        type="text", text="No edges found or unexpected response format"
-                    )
+                    TextContent(type="text", text="No edges found or unexpected response format")
                 ]
 
             edges = result.get("result", {}).get("value", [])
@@ -1053,7 +1593,9 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
             return [TextContent(type="text", text=summary + "\n\n".join(edge_info_list))]
 
         except httpx.HTTPStatusError as e:
-            logger.error(f"API error getting edges: {e.response.status_code} - {e.response.text[:500]}")
+            logger.error(
+                f"API error getting edges: {e.response.status_code} - {e.response.text[:500]}"
+            )
             return [
                 TextContent(
                     type="text",
@@ -1081,9 +1623,7 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
 
             if not edge_ids:
                 radius_msg = (
-                    f" with radius {arguments['radius']} inches"
-                    if arguments.get("radius")
-                    else ""
+                    f" with radius {arguments['radius']} inches" if arguments.get("radius") else ""
                 )
                 return [
                     TextContent(
@@ -1260,9 +1800,13 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
                         if param.get("parameterId") == "entities":
                             for query in param.get("queries", []):
                                 if "queryString" in query:
-                                    query["queryString"] = query["queryString"].replace(placeholder, sketch_id)
+                                    query["queryString"] = query["queryString"].replace(
+                                        placeholder, sketch_id
+                                    )
                                 if "featureId" in query:
-                                    query["featureId"] = query["featureId"].replace(placeholder, sketch_id)
+                                    query["featureId"] = query["featureId"].replace(
+                                        placeholder, sketch_id
+                                    )
 
                 result = await partstudio_manager.add_feature(
                     arguments["documentId"],
@@ -1379,6 +1923,185 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
                 )
             ]
 
+    elif name == "create_chamfer":
+        try:
+            feature_data = ChamferBuilder(
+                name=arguments.get("name", "Chamfer"),
+                edge_ids=arguments["edgeIds"],
+                distance=arguments["distance"],
+            ).build()
+            result = await partstudio_manager.add_feature(
+                arguments["documentId"],
+                arguments["workspaceId"],
+                arguments["elementId"],
+                feature_data,
+            )
+            return [
+                TextContent(
+                    type="text",
+                    text=f"Created chamfer '{arguments.get('name', 'Chamfer')}'. Feature ID: {result.get('featureId', 'unknown')}",
+                )
+            ]
+        except Exception as e:
+            logger.exception("Unexpected error creating chamfer")
+            return [TextContent(type="text", text=f"Error creating chamfer: {str(e)}")]
+
+    elif name == "create_shell":
+        try:
+            feature_data = ShellBuilder(
+                name=arguments.get("name", "Shell"),
+                entity_ids=arguments["entityIds"],
+                thickness=arguments["thickness"],
+            ).build()
+            result = await partstudio_manager.add_feature(
+                arguments["documentId"],
+                arguments["workspaceId"],
+                arguments["elementId"],
+                feature_data,
+            )
+            return [
+                TextContent(
+                    type="text",
+                    text=f"Created shell '{arguments.get('name', 'Shell')}'. Feature ID: {result.get('featureId', 'unknown')}",
+                )
+            ]
+        except Exception as e:
+            logger.exception("Unexpected error creating shell")
+            return [TextContent(type="text", text=f"Error creating shell: {str(e)}")]
+
+    elif name == "create_revolve":
+        try:
+            operation_type = NewBodyOperationType[arguments.get("operationType", "NEW")]
+            feature_data = RevolveBuilder(
+                name=arguments.get("name", "Revolve"),
+                sketch_feature_id=arguments["sketchFeatureId"],
+                axis_id=arguments["axisId"],
+                angle_degrees=arguments.get("angleDegrees", 360.0),
+                operation_type=operation_type,
+            ).build()
+            result = await partstudio_manager.add_feature(
+                arguments["documentId"],
+                arguments["workspaceId"],
+                arguments["elementId"],
+                feature_data,
+            )
+            return [
+                TextContent(
+                    type="text",
+                    text=f"Created revolve '{arguments.get('name', 'Revolve')}'. Feature ID: {result.get('featureId', 'unknown')}",
+                )
+            ]
+        except KeyError:
+            return [
+                TextContent(
+                    type="text",
+                    text="Error creating revolve: Invalid operation type. Must be one of: NEW, ADD, REMOVE, INTERSECT.",
+                )
+            ]
+        except Exception as e:
+            logger.exception("Unexpected error creating revolve")
+            return [TextContent(type="text", text=f"Error creating revolve: {str(e)}")]
+
+    elif name == "create_mirror":
+        try:
+            mirror_type = PatternType[arguments.get("mirrorType", "PART")]
+            feature_data = MirrorBuilder(
+                name=arguments.get("name", "Mirror"),
+                entity_ids=arguments["entityIds"],
+                mirror_plane_id=arguments["mirrorPlaneId"],
+                mirror_type=mirror_type,
+            ).build()
+            result = await partstudio_manager.add_feature(
+                arguments["documentId"],
+                arguments["workspaceId"],
+                arguments["elementId"],
+                feature_data,
+            )
+            return [
+                TextContent(
+                    type="text",
+                    text=f"Created mirror '{arguments.get('name', 'Mirror')}'. Feature ID: {result.get('featureId', 'unknown')}",
+                )
+            ]
+        except KeyError:
+            return [
+                TextContent(
+                    type="text",
+                    text="Error creating mirror: Invalid mirror type. Must be one of: PART, FACE.",
+                )
+            ]
+        except Exception as e:
+            logger.exception("Unexpected error creating mirror")
+            return [TextContent(type="text", text=f"Error creating mirror: {str(e)}")]
+
+    elif name == "create_linear_pattern":
+        try:
+            pattern_type = PatternType[arguments.get("patternType", "PART")]
+            feature_data = LinearPatternBuilder(
+                name=arguments.get("name", "Linear Pattern"),
+                entity_ids=arguments["entityIds"],
+                direction_id=arguments["directionId"],
+                distance=arguments["distance"],
+                instance_count=arguments["instanceCount"],
+                pattern_type=pattern_type,
+            ).build()
+            result = await partstudio_manager.add_feature(
+                arguments["documentId"],
+                arguments["workspaceId"],
+                arguments["elementId"],
+                feature_data,
+            )
+            return [
+                TextContent(
+                    type="text",
+                    text=f"Created linear pattern '{arguments.get('name', 'Linear Pattern')}'. Feature ID: {result.get('featureId', 'unknown')}",
+                )
+            ]
+        except KeyError:
+            return [
+                TextContent(
+                    type="text",
+                    text="Error creating linear pattern: Invalid pattern type. Must be one of: PART, FACE.",
+                )
+            ]
+        except Exception as e:
+            logger.exception("Unexpected error creating linear pattern")
+            return [TextContent(type="text", text=f"Error creating linear pattern: {str(e)}")]
+
+    elif name == "create_circular_pattern":
+        try:
+            pattern_type = PatternType[arguments.get("patternType", "PART")]
+            feature_data = CircularPatternBuilder(
+                name=arguments.get("name", "Circular Pattern"),
+                entity_ids=arguments["entityIds"],
+                axis_id=arguments["axisId"],
+                angle_degrees=arguments.get("angleDegrees", 360.0),
+                instance_count=arguments["instanceCount"],
+                pattern_type=pattern_type,
+            ).build()
+            result = await partstudio_manager.add_feature(
+                arguments["documentId"],
+                arguments["workspaceId"],
+                arguments["elementId"],
+                feature_data,
+            )
+            return [
+                TextContent(
+                    type="text",
+                    text=f"Created circular pattern '{arguments.get('name', 'Circular Pattern')}'. Feature ID: {result.get('featureId', 'unknown')}",
+                )
+            ]
+        except KeyError:
+            return [
+                TextContent(
+                    type="text",
+                    text="Error creating circular pattern: Invalid pattern type. Must be one of: PART, FACE.",
+                )
+            ]
+        except Exception as e:
+            logger.exception("Unexpected error creating circular pattern")
+            return [TextContent(type="text", text=f"Error creating circular pattern: {str(e)}")]
+
     elif name == "create_gear":
         try:
             # Get the plane name and resolve its ID
@@ -1455,7 +2178,11 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
                 # Calculate the angle at which involute reaches outer radius
                 if base_radius > 0 and outer_radius > base_radius:
                     max_t = math.sqrt((outer_radius / base_radius) ** 2 - 1)
-                    pitch_t = math.sqrt((pitch_radius / base_radius) ** 2 - 1) if pitch_radius > base_radius else 0
+                    pitch_t = (
+                        math.sqrt((pitch_radius / base_radius) ** 2 - 1)
+                        if pitch_radius > base_radius
+                        else 0
+                    )
 
                     # Tooth thickness at pitch circle (half angle)
                     tooth_half_angle = (math.pi / num_teeth) / 2
@@ -1510,8 +2237,12 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
                     next_root_start_angle = tooth_center_angle + tooth_angle / 2 + tooth_half_angle
                     next_root_start_x = center_x + root_radius * math.cos(next_root_start_angle)
                     next_root_start_y = center_y + root_radius * math.sin(next_root_start_angle)
-                    sketch.add_line((root_end_x, root_end_y), (next_root_start_x, next_root_start_y))
-                    sketch.add_line((next_root_start_x, next_root_start_y), involute_points_right[0])
+                    sketch.add_line(
+                        (root_end_x, root_end_y), (next_root_start_x, next_root_start_y)
+                    )
+                    sketch.add_line(
+                        (next_root_start_x, next_root_start_y), involute_points_right[0]
+                    )
 
             # Add bore if specified
             if arguments.get("boreDiameter", 0.0) > 0:

@@ -179,34 +179,72 @@ class TestSketchBuilder:
         assert len(feature["constraints"]) > 2
 
 
-# Tests for unimplemented features - mark as skipped
-class TestSketchBuilderFutureFeatures:
-    """Tests for features not yet implemented."""
+class TestSketchBuilderAdditionalEntities:
+    """Tests for additional sketch entity helpers."""
 
-    @pytest.mark.skip(reason="add_circle not yet implemented")
     def test_add_circle_basic(self):
         """Test adding a basic circle."""
         sketch = SketchBuilder()
         result = sketch.add_circle(center=(5, 5), radius=3)
         assert result is sketch
+        assert len(sketch.entities) == 1
+        assert sketch.entities[0]["geometry"]["btType"] == "BTCurveGeometryCircle-115"
 
-    @pytest.mark.skip(reason="add_circle not yet implemented")
     def test_add_circle_with_variable(self):
         """Test adding circle with radius variable."""
         sketch = SketchBuilder()
         sketch.add_circle(center=(5, 5), radius=3, variable_radius="circle_radius")
         assert len(sketch.constraints) >= 1
 
-    @pytest.mark.skip(reason="add_line not yet implemented")
     def test_add_line_basic(self):
         """Test adding a basic line."""
         sketch = SketchBuilder()
         result = sketch.add_line(start=(0, 0), end=(10, 10))
         assert result is sketch
+        assert len(sketch.entities) == 1
+        assert sketch.entities[0]["geometry"]["btType"] == "BTCurveGeometryLine-117"
 
-    @pytest.mark.skip(reason="add_line not yet implemented")
     def test_add_line_construction(self):
         """Test adding a construction line."""
         sketch = SketchBuilder()
         sketch.add_line(start=(0, 0), end=(10, 10), is_construction=True)
         assert len(sketch.entities) == 1
+        assert sketch.entities[0]["isConstruction"] is True
+
+    def test_add_polygon(self):
+        """Test adding a regular polygon."""
+        sketch = SketchBuilder()
+        result = sketch.add_polygon(center=(0, 0), radius=1, sides=6)
+
+        assert result is sketch
+        assert len(sketch.entities) == 6
+        assert all(
+            entity["geometry"]["btType"] == "BTCurveGeometryLine-117" for entity in sketch.entities
+        )
+
+    def test_add_polygon_rejects_too_few_sides(self):
+        """Test polygon side validation."""
+        sketch = SketchBuilder()
+
+        with pytest.raises(ValueError, match="at least 3 sides"):
+            sketch.add_polygon(center=(0, 0), radius=1, sides=2)
+
+    def test_add_arc(self):
+        """Test adding a circular arc."""
+        sketch = SketchBuilder()
+        result = sketch.add_arc(center=(0, 0), start=(1, 0), end=(0, 1))
+
+        assert result is sketch
+        assert len(sketch.entities) == 1
+        assert sketch.entities[0]["geometry"]["btType"] == "BTCurveGeometryArc-115"
+
+    def test_add_slot(self):
+        """Test adding a slot profile."""
+        sketch = SketchBuilder()
+        result = sketch.add_slot(center1=(0, 0), center2=(2, 0), radius=0.25)
+
+        assert result is sketch
+        assert len(sketch.entities) == 4
+        geometry_types = [entity["geometry"]["btType"] for entity in sketch.entities]
+        assert geometry_types.count("BTCurveGeometryLine-117") == 2
+        assert geometry_types.count("BTCurveGeometryArc-115") == 2

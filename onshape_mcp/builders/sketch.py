@@ -1,5 +1,6 @@
 """Sketch feature builder for Onshape."""
 
+import math
 from typing import Any, Dict, List, Tuple, Optional
 from enum import Enum
 
@@ -496,6 +497,167 @@ class SketchBuilder:
                     ],
                 }
             )
+
+        return self
+
+    def add_polygon(
+        self,
+        center: Tuple[float, float],
+        radius: float,
+        sides: int,
+        rotation_degrees: float = 0.0,
+        is_construction: bool = False,
+    ) -> "SketchBuilder":
+        """Add a regular polygon as connected line segments.
+
+        Args:
+            center: Polygon center (x, y) in inches
+            radius: Circumradius in inches
+            sides: Number of polygon sides, minimum 3
+            rotation_degrees: Rotation of first vertex in degrees
+            is_construction: Whether the polygon lines are construction geometry
+
+        Returns:
+            Self for chaining
+        """
+        if sides < 3:
+            raise ValueError("Polygon must have at least 3 sides")
+        if radius <= 0:
+            raise ValueError("Polygon radius must be greater than zero")
+
+        cx, cy = center
+        rotation = math.radians(rotation_degrees)
+        points = []
+        for index in range(sides):
+            angle = rotation + (2 * math.pi * index / sides)
+            points.append((cx + radius * math.cos(angle), cy + radius * math.sin(angle)))
+
+        for index, start in enumerate(points):
+            end = points[(index + 1) % sides]
+            self.add_line(start=start, end=end, is_construction=is_construction)
+
+        return self
+
+    def add_slot(
+        self,
+        center1: Tuple[float, float],
+        center2: Tuple[float, float],
+        radius: float,
+        is_construction: bool = False,
+    ) -> "SketchBuilder":
+        """Add a straight slot profile.
+
+        The slot is represented as two tangent side lines and two circular end
+        arcs. This gives downstream extrusion/thicken features a closed profile.
+
+        Args:
+            center1: First end center (x, y) in inches
+            center2: Second end center (x, y) in inches
+            radius: Slot end radius in inches
+            is_construction: Whether the slot entities are construction geometry
+
+        Returns:
+            Self for chaining
+        """
+        if radius <= 0:
+            raise ValueError("Slot radius must be greater than zero")
+
+        x1, y1 = center1
+        x2, y2 = center2
+        dx = x2 - x1
+        dy = y2 - y1
+        length = (dx**2 + dy**2) ** 0.5
+        if length == 0:
+            raise ValueError("Slot centers must be different points")
+
+        nx = -dy / length
+        ny = dx / length
+        p1 = (x1 + nx * radius, y1 + ny * radius)
+        p2 = (x2 + nx * radius, y2 + ny * radius)
+        p3 = (x2 - nx * radius, y2 - ny * radius)
+        p4 = (x1 - nx * radius, y1 - ny * radius)
+
+        self.add_line(p1, p2, is_construction=is_construction)
+        self.add_arc(
+            center=center2, start=p2, end=p3, clockwise=True, is_construction=is_construction
+        )
+        self.add_line(p3, p4, is_construction=is_construction)
+        self.add_arc(
+            center=center1, start=p4, end=p1, clockwise=True, is_construction=is_construction
+        )
+
+        return self
+
+    def add_arc(
+        self,
+        center: Tuple[float, float],
+        start: Tuple[float, float],
+        end: Tuple[float, float],
+        clockwise: bool = False,
+        is_construction: bool = False,
+    ) -> "SketchBuilder":
+        """Add a circular arc segment to the sketch.
+
+        Args:
+            center: Arc center (x, y) in inches
+            start: Arc start point (x, y) in inches
+            end: Arc end point (x, y) in inches
+            clockwise: Whether the arc travels clockwise from start to end
+            is_construction: Whether this is construction geometry
+
+        Returns:
+            Self for chaining
+        """
+
+        def to_meters(inches: float) -> float:
+            return inches * 0.0254
+
+        cx, cy = center
+        sx, sy = start
+        ex, ey = end
+        radius = ((sx - cx) ** 2 + (sy - cy) ** 2) ** 0.5
+        end_radius = ((ex - cx) ** 2 + (ey - cy) ** 2) ** 0.5
+        if radius <= 0:
+            raise ValueError("Arc start point must differ from center")
+        if abs(radius - end_radius) > 1e-6:
+            raise ValueError("Arc start and end points must be the same distance from center")
+
+        start_angle = math.atan2(sy - cy, sx - cx)
+        end_angle = math.atan2(ey - cy, ex - cx)
+        if clockwise:
+            sweep = start_angle - end_angle
+            if sweep <= 0:
+                sweep += 2 * math.pi
+        else:
+            sweep = end_angle - start_angle
+            if sweep <= 0:
+                sweep += 2 * math.pi
+
+        arc_id = self._generate_entity_id("arc")
+        start_id = f"{arc_id}.start"
+        end_id = f"{arc_id}.end"
+        radius_m = to_meters(radius)
+
+        self.entities.append(
+            {
+                "btType": "BTMSketchCurveSegment-155",
+                "entityId": arc_id,
+                "startPointId": start_id,
+                "endPointId": end_id,
+                "startParam": 0.0,
+                "endParam": sweep * radius_m,
+                "geometry": {
+                    "btType": "BTCurveGeometryArc-115",
+                    "xCenter": to_meters(cx),
+                    "yCenter": to_meters(cy),
+                    "radius": radius_m,
+                    "startAngle": start_angle,
+                    "endAngle": end_angle,
+                    "clockwise": clockwise,
+                },
+                "isConstruction": is_construction,
+            }
+        )
 
         return self
 
