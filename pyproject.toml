@@ -12,6 +12,7 @@ dependencies = [
     "httpx>=0.27.0",
     "pydantic>=2.0.0",
     "python-dotenv>=1.0.0",
+    "openai>=1.99.0",
     "starlette>=0.27.0",
     "uvicorn>=0.23.0",
     "loguru>=0.7.0",
@@ -94,3 +95,4 @@ disallow_incomplete_defs = false
 
 [project.scripts]
 onshape-mcp = "onshape_mcp.server:main"
+onshape-web = "onshape_mcp.web_app:main"
